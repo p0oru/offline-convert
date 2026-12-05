@@ -147,13 +147,15 @@ def _publish(staged, directory, stem, extension):
             counter += 1
 
 
-def convert_file(source, target, output_dir=None, visual_pdf=False):
+def convert_file(source, target, output_dir=None, visual_pdf=False, *, author=None):
     source = _local_path(Path(source))
     if not source.is_file():
         raise ValueError("The source file could not be found.")
     kind = source_format(source)
     if target not in targets(kind):
         raise ValueError("This conversion is unavailable for the selected file type.")
+    if author is not None and (kind, target) != ("docx", "pdf"):
+        raise ValueError("The author option applies to DOCX to PDF.")
     output_dir = _local_path(Path(output_dir) if output_dir else downloads_directory())
     output_dir.mkdir(parents=True, exist_ok=True)
     extension = target
@@ -161,7 +163,7 @@ def convert_file(source, target, output_dir=None, visual_pdf=False):
         extension = "zip"
     with TemporaryDirectory(prefix=".offline-convert-", dir=output_dir) as staging:
         staged = Path(staging) / f"converted.{extension}"
-        note = _run_conversion(source, staged, kind, target, visual_pdf) or ""
+        note = _run_conversion(source, staged, kind, target, visual_pdf, author) or ""
         if not staged.is_file() or (extension not in {"csv", "tsv", "txt"} and not staged.stat().st_size):
             raise ValueError("The converter did not produce a file.")
         stem = _output_stem(source, kind)
@@ -171,9 +173,9 @@ def convert_file(source, target, output_dir=None, visual_pdf=False):
     return output, note
 
 
-def _run_conversion(source, destination, kind, target, visual):
+def _run_conversion(source, destination, kind, target, visual, author):
     if kind == "docx" and target == "pdf":
-        documents.docx_to_pdf(source, destination)
+        documents.docx_to_pdf(source, destination, author=author)
         return "Generated with ReportLab. Complex Word layouts may shift."
     if kind == "pdf":
         if target == "docx":

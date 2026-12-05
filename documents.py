@@ -1,6 +1,7 @@
 """Local document conversions, including the two PDF/Word scripts."""
 
 from contextlib import closing
+from getpass import getuser
 from html import escape
 from io import BytesIO
 import os
@@ -369,9 +370,18 @@ def _word_list_types(doc):
     return result
 
 
-def docx_to_pdf(source, destination):
+def default_pdf_author():
+    """Get the local account name used as the default PDF author."""
+    try:
+        return getuser()
+    except OSError:
+        return ""
+
+
+def docx_to_pdf(source, destination, *, author=None):
     """Use ReportLab to render the Word document and write standard PDF metadata."""
     source, destination = Path(source), Path(destination)
+    pdf_author = (author or "").strip() or default_pdf_author()
     doc = Document(source)
     section = doc.sections[0]
     size = (section.page_width.pt if section.page_width else 612,
@@ -403,7 +413,7 @@ def docx_to_pdf(source, destination):
     writer = SimpleDocTemplate(
         str(destination), pagesize=size, leftMargin=left, rightMargin=right, topMargin=top,
         bottomMargin=bottom, title=doc.core_properties.title or source.stem,
-        author=doc.core_properties.author or "", creator="ReportLab",
+        author=pdf_author, creator="ReportLab",
     )
     writer.build(story or [Paragraph("&#160;", ParagraphStyle("Empty", fontName=font))],
                  onFirstPage=page_chrome, onLaterPages=page_chrome)

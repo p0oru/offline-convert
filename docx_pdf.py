@@ -14,6 +14,7 @@ def main():
     for direction in (pdf, docx):
         direction.add_argument("source", type=Path)
         direction.add_argument("destination", type=Path)
+    pdf.add_argument("--author", help="PDF author name (defaults to the local username)")
     docx.add_argument("--page-images", action="store_true", help="embed a rendered image of each PDF page")
     args = parser.parse_args()
     if args.source.resolve() == args.destination.resolve():
@@ -21,7 +22,7 @@ def main():
     if args.destination.exists():
         parser.error("the destination already exists")
     if args.direction == "docx-to-pdf":
-        docx_to_pdf(args.source, args.destination)
+        docx_to_pdf(args.source, args.destination, author=args.author)
     else:
         print(pdf_to_docx(args.source, args.destination, args.page_images))
 

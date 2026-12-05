@@ -23,6 +23,8 @@ Same-format conversions are omitted. Legacy DOC and PPT, protected PDFs, and arc
 
 ReportLab writes DOCX-to-PDF output and identifies itself in the file's Creator and Producer metadata. It supports common Word elements. Exact page layout, fonts, complex drawing objects, and advanced formatting may change. Text from PDFs can be edited in Word. Scanned pages without a text layer are inserted as images. Enable **Keep PDF pages as images** to preserve a visual copy of every page. The app does not perform OCR.
 
+For DOCX-to-PDF, the **PDF author** field starts with your Windows username. Enter another name to use it for the current session or select **Use Windows name** to restore the default. A blank field also uses the Windows username. This changes the generated PDF's Author metadata.
+
 Other document conversions mainly preserve text. Spreadsheet exports use stored cell values. CSV and TSV take the first worksheet. Slide PDFs render basic text, pictures and tables. Media output uses the first video or audio stream as applicable. Archive conversion preserves file and folder contents.
 
 ## Run the DOCX and PDF scripts
@@ -31,6 +33,7 @@ The included source requires Python 3.13 and the packages in `requirements.txt`.
 
 ```powershell
 python docx_pdf.py docx-to-pdf "C:\Files\input.docx" "C:\Files\result.pdf"
+python docx_pdf.py docx-to-pdf "C:\Files\input.docx" "C:\Files\named.pdf" --author "Jordan Lee"
 python docx_pdf.py pdf-to-docx "C:\Files\input.pdf" "C:\Files\result.docx"
 python docx_pdf.py pdf-to-docx "C:\Files\scan.pdf" "C:\Files\scan.docx" --page-images
 ```

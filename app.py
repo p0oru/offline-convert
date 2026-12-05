@@ -13,6 +13,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from conversion import ALIASES, LABELS, convert_file, downloads_directory, selected_path, source_format, targets
+from documents import default_pdf_author
 
 APP_NAME = "Offline Convert"
 BG = "#f3f6f9"
@@ -83,12 +84,21 @@ def card(parent):
     return tk.Frame(parent, background=PAPER, highlightbackground=LINE, highlightcolor=LINE, highlightthickness=1)
 
 
+def text_entry(parent, variable):
+    return tk.Entry(
+        parent, textvariable=variable, font=(FONT, 11), foreground=INK, background=PAPER,
+        insertbackground=INK, selectbackground=MINT, selectforeground=INK, relief="flat",
+        highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT,
+        disabledbackground=BG, disabledforeground=MUTED,
+    )
+
+
 class ConverterApp:
     def __init__(self, root, initial_file=None, history_database=None):
         self.root = root
         root.title(APP_NAME)
         root.geometry("790x650")
-        root.minsize(650, 610)
+        root.minsize(650, 650)
         root.configure(background=BG)
         asset_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
         if (asset_root / "converter.ico").exists():
@@ -103,6 +113,7 @@ class ConverterApp:
         self.file = tk.StringVar(value=str(initial_file or ""))
         self.output_label = tk.StringVar()
         self.visual = tk.BooleanVar()
+        self.author = tk.StringVar(value=default_pdf_author())
         self.target_by_label = {}
         self.history_paths = {}
         self.busy = False
@@ -181,12 +192,7 @@ class ConverterApp:
         chooser = tk.Frame(panel, background=PAPER)
         chooser.grid(row=2, column=0, sticky="ew", padx=23)
         chooser.columnconfigure(0, weight=1)
-        self.entry = tk.Entry(
-            chooser, textvariable=self.file, font=(FONT, 11), foreground=INK, background=PAPER,
-            insertbackground=INK, selectbackground=MINT, selectforeground=INK, relief="flat",
-            highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT,
-            disabledbackground=BG, disabledforeground=MUTED,
-        )
+        self.entry = text_entry(chooser, self.file)
         self.entry.grid(row=0, column=0, sticky="nsew", ipady=7, ipadx=7)
         self.browse = button(chooser, "Browse…", self._browse)
         self.browse.grid(row=0, column=1, padx=(9, 0), sticky="ns")
@@ -200,6 +206,13 @@ class ConverterApp:
         self.format_menu.grid(row=5, column=0, sticky="ew", padx=23)
         extras = tk.Frame(panel, background=PAPER)
         extras.grid(row=6, column=0, sticky="ew", padx=23, pady=(5, 7))
+        self.author_row = tk.Frame(extras, background=PAPER)
+        label(self.author_row, "PDF author", 10, "bold").pack(side="left", padx=(0, 10))
+        self.author_entry = text_entry(self.author_row, self.author)
+        self.author_entry.pack(side="left", fill="x", expand=True, ipady=4, ipadx=4)
+        self.author_entry.bind("<Return>", lambda _: self._start())
+        self.reset_author = button(self.author_row, "Use Windows name", lambda: self.author.set(default_pdf_author()))
+        self.reset_author.pack(side="left", padx=(8, 0))
         self.visual_box = tk.Checkbutton(
             extras, text="Keep PDF pages as images", variable=self.visual, command=self._refresh_conversion,
             font=(FONT, 10), bg=PAPER, fg=INK, selectcolor=PAPER, activebackground=PAPER,
@@ -320,6 +333,10 @@ class ConverterApp:
     def _refresh_conversion(self, *_):
         kind = source_format(self.file.get().strip().strip('"'))
         target = self.target_by_label.get(self.output_label.get())
+        if (kind, target) == ("docx", "pdf"):
+            self.author_row.pack(before=self.option_hint, fill="x", pady=(3, 4))
+        else:
+            self.author_row.pack_forget()
         show_visual = kind == "pdf" and target == "docx"
         if show_visual:
             self.visual_box.pack(before=self.option_hint, anchor="w")
@@ -353,6 +370,7 @@ class ConverterApp:
             self._set_result("Could not open the source", str(error), error=True)
             return
         visual = self.visual.get()
+        author = self.author.get() if (source_format(source), target) == ("docx", "pdf") else None
         self.busy = True
         self.latest = None
         self.result.pack_forget()
@@ -360,16 +378,18 @@ class ConverterApp:
         self.browse.configure(state="disabled")
         self.format_menu.configure(state="disabled")
         self.visual_box.configure(state="disabled")
+        self.author_entry.configure(state="disabled")
+        self.reset_author.configure(state="disabled")
         self.submit.configure(state="disabled", text="Converting…")
         self.destination_hint.pack_forget()
         self.progress.pack(side="left", padx=13)
         self.progress.start(13)
-        Thread(target=self._worker, args=(source, target, visual), daemon=True).start()
+        Thread(target=self._worker, args=(source, target, visual, author), daemon=True).start()
         self.root.after(85, self._finish)
 
-    def _worker(self, source, target, visual):
+    def _worker(self, source, target, visual, author):
         try:
-            result, note = convert_file(source, target, visual_pdf=visual)
+            result, note = convert_file(source, target, visual_pdf=visual, author=author)
             self.queue.put((source, target, result, note, None))
         except Exception as error:
             self.queue.put((source, target, None, "", error))
@@ -389,6 +409,8 @@ class ConverterApp:
         self.browse.configure(state="normal")
         self.format_menu.configure(state="readonly")
         self.visual_box.configure(state="normal")
+        self.author_entry.configure(state="normal")
+        self.reset_author.configure(state="normal")
         self._refresh_conversion()
         if error is not None:
             self._set_result("Conversion failed", str(error)[:360] or type(error).__name__, error=True)
@@ -499,6 +521,7 @@ def main():
     parser.add_argument("--to", metavar="FORMAT", help="output extension, such as pdf or mp3")
     parser.add_argument("--output-dir", type=Path, help="output directory for the scripted conversion")
     parser.add_argument("--visual-pdf", action="store_true", help="embed PDF pages as images in DOCX")
+    parser.add_argument("--author", help="override the Windows username for DOCX to PDF")
     parser.add_argument("--report", type=Path, help="write the scripted result as JSON")
     args = parser.parse_args()
     if args.convert:
@@ -508,7 +531,7 @@ def main():
             source = selected_path(args.convert)
             extension = args.to.casefold().lstrip(".")
             target = ALIASES.get(extension, extension)
-            output, note = convert_file(source, target, args.output_dir, args.visual_pdf)
+            output, note = convert_file(source, target, args.output_dir, args.visual_pdf, author=args.author)
             outcome = {"ok": True, "output": str(output), "note": note}
         except Exception as error:
             outcome = {"ok": False, "error": str(error) or type(error).__name__}
@@ -518,6 +541,8 @@ def main():
         if sys.stdout:
             sys.stdout.write(report)
         return 0 if outcome["ok"] else 1
+    if args.author is not None:
+        parser.error("--author is available with --convert")
     root = tk.Tk()
     ConverterApp(root, initial_file=args.file)
     root.mainloop()
